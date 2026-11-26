@@ -1,0 +1,50 @@
+# =============================================================================
+# Backend API: a STATELESS service -> scale to many replicas.
+# Reads MONGO_URL and REDIS_URL from the environment, pointing at the Services.
+# =============================================================================
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 2                          # TWO replicas -> load spread + resilience
+  selector:
+    matchLabels:
+      app: api
+  template:
+    metadata:
+      labels:
+        app: api
+    spec:
+      containers:
+        - name: api
+          image: taskflow-api:1.0      # built locally, loaded into Minikube
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 5000
+          env:
+            - name: MONGO_URL
+              value: "mongodb://mongo:27017/taskflow"
+            - name: REDIS_URL
+              value: "redis://redis:6379"
+            - name: PORT
+              value: "5000"
+          readinessProbe:              # don't send traffic until healthy
+            httpGet:
+              path: /api/health
+              port: 5000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+spec:
+  selector:
+    app: api                          # load-balances across ALL api replicas
+  ports:
+    - port: 5000
+      targetPort: 5000
+  # ClusterIP (default): only the frontend reaches the API

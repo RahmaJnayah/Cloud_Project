@@ -1,0 +1,63 @@
+# =============================================================================
+# docker-compose.yml  —  TaskFlow microservices
+# Orchestrates FOUR services on one machine with a single command:
+#   mongo (database), redis (cache), api (backend), frontend (web).
+# Run:  docker compose up --build   ->  open http://localhost:8080
+# =============================================================================
+
+services:
+
+  # ---- Database micro-service ----------------------------------------------
+  mongo:
+    image: mongo:7
+    container_name: taskflow-mongo
+    volumes:
+      - mongo-data:/data/db            # named volume -> data survives restarts
+    networks:
+      - app-net
+    # No published port: only the API (same network) reaches Mongo.
+
+  # ---- Cache micro-service -------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: taskflow-redis
+    volumes:
+      - redis-data:/data               # persist the counter across restarts
+    networks:
+      - app-net
+
+  # ---- Backend API micro-service -------------------------------------------
+  api:
+    build: ./api                       # build from ./api/Dockerfile
+    container_name: taskflow-api
+    environment:
+      # 'mongo' and 'redis' are the service names above; Compose DNS resolves them.
+      - MONGO_URL=mongodb://mongo:27017/taskflow
+      - REDIS_URL=redis://redis:6379
+      - PORT=5000
+    depends_on:
+      - mongo
+      - redis
+    networks:
+      - app-net
+
+  # ---- Front-end micro-service ---------------------------------------------
+  frontend:
+    build: ./frontend
+    container_name: taskflow-frontend
+    ports:
+     - "8081:8080"                     # open http://localhost:8080
+    depends_on:
+      - api
+    networks:
+      - app-net
+
+# ---- Named volumes ----------------------------------------------------------
+volumes:
+  mongo-data:
+  redis-data:
+
+# ---- Networks ---------------------------------------------------------------
+networks:
+  app-net:
+    driver: bridge
